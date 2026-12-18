@@ -118,6 +118,13 @@ p { margin: 0; }
 .pill { border-radius: 999px; padding: 3px 12px; font-size: 16px; font-weight: 700; color: var(--on-mark); background: var(--kichi); }
 .pill.saidai { background: var(--saidai); }
 .chip { border-radius: 999px; padding: 3px 11px; font-size: 13px; background: #EFEAE0; color: var(--c-fujoju); }
+.viewseg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.viewseg button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 2px; border-radius: 10px; border: 1.5px solid var(--grid); background: var(--paper); color: var(--sumi); cursor: pointer; box-shadow: 0 1px 2px rgba(43,38,34,0.08); }
+.viewseg button b { font-family: var(--f-display); font-size: 20px; line-height: 1.1; }
+.viewseg button small { font-size: 12px; color: var(--sumi-soft); }
+.viewseg button:hover { border-color: var(--kin); }
+.viewseg button[aria-pressed="true"] { background: var(--paper); border: 2.5px solid var(--shu); color: var(--shu); box-shadow: 0 2px 6px rgba(199,56,95,0.15); }
+.viewseg button[aria-pressed="true"] small { color: var(--shu); }
 .bans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
 .bans div { background: var(--washi); border-radius: 8px; padding: 8px 2px; font-size: 13px; color: var(--sumi-soft); }
 .bans b { display: block; font-family: var(--f-display); font-size: 18px; color: var(--sumi); }
@@ -315,6 +322,9 @@ const judgeBan = (center, haDir, haLabel, honmei, getsumei) => {
   return { center, dirs: res };
 };
 const judgeDayBan = (y, m, d, hon, get) => judgeBan(dayStarOf(y, m, d), BRANCH_DIR[(kanshiIdx(y, m, d) % 12 + 6) % 12], "日破", hon, get);
+// 年盤(歳破=その年の十二支の反対)・月盤(月破=その節月の十二支の反対)
+const judgeYearBan = (y, m, d, hon, get) => { const ys = yearStarOf(y, m, d); return judgeBan(ys.star, BRANCH_DIR[(((ys.baseYear - 4) % 12 + 12) % 12 + 6) % 12], "歳破", hon, get); };
+const judgeMonthBan = (y, m, d, hon, get) => { const se = setsuOf(y, m, d); return judgeBan(monthStarOf(y, m, d).star, BRANCH_DIR[((se.idx + 2) % 12 + 6) % 12], "月破", hon, get); };
 const judgeHourBan = (y, m, d, h, hon, get) => judgeBan(hourStarOf(y, m, d, h), BRANCH_DIR[(h + 6) % 12], "時破", hon, get);
 
 // ---------- 暦注 ----------
@@ -454,6 +464,7 @@ const state = {
   date: todayStr(),
   tab: ["hoi", "toki", "koyomi"].includes(location.hash.slice(1)) ? location.hash.slice(1) : (store.get("tab") || "hoi"),
   editing: false,
+  view: ["y", "m", "d"].includes(store.get("view")) ? store.get("view") : "d",
   hour: null,
   cal: null,
   calSel: null,
@@ -466,7 +477,8 @@ const kyuseiFor = (birth, date) => {
   const yBan = yearStarOf(ty, tm, td).star, mBan = monthStarOf(ty, tm, td).star;
   const day = judgeDayBan(ty, tm, td, honmei, getsumei);
   const kichiDirs = DIRS8.filter((d) => day.dirs[d].good);
-  return { honmei, getsumei, yBan, mBan, dBan: day.center, dirs: day.dirs, kichiDirs, saidaiDirs: kichiDirs.filter((d) => day.dirs[d].saidai) };
+  return { honmei, getsumei, yBan, mBan, dBan: day.center, dirs: day.dirs, kichiDirs, saidaiDirs: kichiDirs.filter((d) => day.dirs[d].saidai),
+    year: judgeYearBan(ty, tm, td, honmei, getsumei), month: judgeMonthBan(ty, tm, td, honmei, getsumei) };
 };
 
 // ================= 描画部品 =================
@@ -545,23 +557,55 @@ const renderProfile = () => {
   $("editBirth").onclick = () => { state.editing = true; render(); };
 };
 
+// 年・月の期間(立春〜次の立春の前日/節入り〜次の節入りの前日)
+const mdText = (t) => `${t.m}月${t.d}日`;
+const dayBefore = (t) => { const dt = new Date(t.y, t.m - 1, t.d - 1); return { y: dt.getFullYear(), m: dt.getMonth() + 1, d: dt.getDate() }; };
+const yearSpan = (y, m, d) => {
+  const Y = yearStarOf(y, m, d).baseYear, a = findTerm(Y, 315, 2, 4), b = dayBefore(findTerm(Y + 1, 315, 2, 4));
+  return { Y, text: `${a.y}年${mdText(a)}(立春)〜${b.y}年${mdText(b)}` };
+};
+const monthSpan = (y, m, d) => {
+  const cur = setsuOf(y, m, d), all = [...setsuList(cur.baseYear), ...setsuList(cur.baseYear + 1)].sort((p, q) => p.jdn - q.jdn);
+  const nx = all.find((e) => e.jdn > cur.jdn), b = dayBefore(nx.t);
+  return { name: SETSU_NAME[cur.idx], text: `${mdText(cur.t)}(${SETSU_NAME[cur.idx]})〜${mdText(b)}` };
+};
+const VIEW_DEF = {
+  y: { k: "年", what: "年盤", use: "引っ越し・家の購入・転職など、長く住む・長く続けることに", ha: "歳破" },
+  m: { k: "月", what: "月盤", use: "数日〜1か月の旅行・出張、長めの滞在に", ha: "月破" },
+  d: { k: "日", what: "日盤", use: "日帰りのお出かけ・神社参り・買い物などに", ha: "日破" },
+};
+
 const renderHoi = () => {
   const k = kyuseiFor(birthOf(), state.date);
-  const isToday = state.date === todayStr(), dl = isToday ? "今日" : "この日";
-  const gorgeous = k.yBan === k.mBan && k.mBan === k.dBan, tsuki = !gorgeous && k.mBan === k.dBan;
-  const badge = gorgeous ? { text: "大開運日" } : tsuki ? { text: "月日重なり", cls: "ai" } : null;
+  const isToday = state.date === todayStr();
   const [ty, tm, td] = parse(state.date);
+  const ysp = yearSpan(ty, tm, td), msp = monthSpan(ty, tm, td);
+  const v = state.view, V = VIEW_DEF[v];
+  const ban = v === "y" ? k.year : v === "m" ? k.month : { center: k.dBan, dirs: k.dirs };
+  const dl = v === "y" ? (isToday ? "今年" : "この年") : v === "m" ? (isToday ? "今月" : "この月") : (isToday ? "今日" : "この日");
+  const gorgeous = k.yBan === k.mBan && k.mBan === k.dBan, tsuki = !gorgeous && k.mBan === k.dBan;
+  const badge = v !== "d" ? null : gorgeous ? { text: "大開運日" } : tsuki ? { text: "月日重なり", cls: "ai" } : null;
+  const kichiDirs = DIRS8.filter((d) => ban.dirs[d].good);
+  const badDirs = DIRS8.filter((d) => ban.dirs[d].bad.length);
   const se = setsuOf(ty, tm, td);
-  const badDirs = DIRS8.filter((d) => k.dirs[d].bad.length);
+  const seg = (key, top, sub) => `<button data-view="${key}" aria-pressed="${v === key}"><b>${top}</b><small>${sub}</small></button>`;
+  const period = v === "y" ? `${ysp.Y}年の年盤:${ysp.text}` : v === "m" ? `${msp.name}の月盤:${msp.text}` : `${fmtYMD(state.date)}の日盤`;
   return `
+    <div class="viewseg" role="group" aria-label="年・月・日の切り替え">
+      ${seg("y", "年", `${ysp.Y}年`)}
+      ${seg("m", "月", msp.name + "〜")}
+      ${seg("d", "日", fmtMD(state.date).replace(/\(.\)/, ""))}
+    </div>
     <div class="card accent">
-      ${compassSVG(k.dirs, k.dBan, `${dl}の日盤`, badge)}
+      ${compassSVG(ban.dirs, ban.center, `${dl}の${V.what}`, badge)}
       ${legend}
+      <p class="note" style="text-align:center;margin-top:-4px">${period}</p>
       <div style="display:flex;flex-direction:column;gap:6px">
         <div class="label">${dl}の吉方位</div>
-        ${k.kichiDirs.length ? dirPills(k.kichiDirs, k.dirs) : `<p>${dl}はあなたの吉方位がない日です。遠出より、近所の氏神さまへのご挨拶が吉です。</p>`}
+        ${kichiDirs.length ? dirPills(kichiDirs, ban.dirs) : `<p>${dl}はあなたの吉方位がありません。${v === "d" ? "遠出より、近所の氏神さまへのご挨拶が吉です。" : "無理に動かず、日の吉方位を使った近場のお出かけがおすすめです。"}</p>`}
       </div>
-      ${badDirs.length ? `<div style="display:flex;flex-direction:column;gap:6px"><div class="label">避けたい方位</div><div class="pills">${badDirs.map((d) => `<span class="chip">${d}:${k.dirs[d].bad.join("・")}</span>`).join("")}</div></div>` : ""}
+      ${badDirs.length ? `<div style="display:flex;flex-direction:column;gap:6px"><div class="label">避けたい方位</div><div class="pills">${badDirs.map((d) => `<span class="chip">${d}:${ban.dirs[d].bad.join("・")}</span>`).join("")}</div></div>` : ""}
+      <p class="note">${V.k}の吉方位は、${V.use}使います。</p>
     </div>
     <div class="card">
       <div class="label">盤の重なり</div>
@@ -570,7 +614,7 @@ const renderHoi = () => {
         <div>月盤<b>${STAR_NAMES[k.mBan].slice(0, 2)}</b></div>
         <div>日盤<b>${STAR_NAMES[k.dBan].slice(0, 2)}</b></div>
       </div>
-      <p class="note">${gorgeous ? "年・月・日の盤がそろう大開運日です。" : tsuki ? "月盤と日盤が重なる日。月の吉方位がそのまま日の吉方位になります。" : ""}いまは${se.t.m}月${se.t.d}日の${SETSU_NAME[se.idx]}から始まる節月です。吉方位は日盤で判定し、五黄殺・暗剣殺・本命殺・本命的殺・月命殺・月命的殺・日破・定位対冲にあたる方位を除いています。★は月命星とも相性の良い最大吉方です。</p>
+      <p class="note">${gorgeous ? "年・月・日の盤がそろう大開運日です。" : tsuki ? "月盤と日盤が重なる日。月の吉方位がそのまま日の吉方位になります。" : ""}いまは${se.t.m}月${se.t.d}日の${SETSU_NAME[se.idx]}から始まる節月です。吉方位は${V.what}で判定し、五黄殺・暗剣殺・本命殺・本命的殺・月命殺・月命的殺・${V.ha}・定位対冲にあたる方位を除いています。★は月命星とも相性の良い最大吉方です。年は立春、月は節入りで切り替わります。</p>
     </div>`;
 };
 
@@ -669,6 +713,7 @@ const render = () => {
     html = ({ hoi: renderHoi, toki: renderToki, koyomi: renderKoyomi }[state.tab] || renderHoi)();
   } catch (e) { console.error(e); html = `<div class="card"><p>この日付は計算できませんでした。別の日付を選んでください。</p></div>`; }
   main.innerHTML = `<section class="panel" role="tabpanel">${html}</section>`;
+  if (state.tab === "hoi") main.querySelectorAll(".viewseg button").forEach((b) => b.onclick = () => { state.view = b.dataset.view; store.set("view", state.view); render(); });
   if (state.tab === "toki") main.querySelectorAll(".hour").forEach((b) => b.onclick = () => { state.hour = +b.dataset.h; render(); });
   if (state.tab === "koyomi") {
     main.querySelectorAll(".cal .d").forEach((b) => b.onclick = () => { state.calSel = b.dataset.d; render(); });
