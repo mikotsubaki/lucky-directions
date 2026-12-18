@@ -332,6 +332,8 @@ const judgeDayBan = (y, m, d, hon, get) => judgeBan(dayStarOf(y, m, d), BRANCH_D
 // 月の天道(節月の十二支ごと。0=子)。月盤にめぐる吉神で、誰にとっても吉とされる
 const TENDO = ["南東","西","南","南西","北","西","北西","東","北","北東","南","東"];
 const tendoOf = (y, m, d) => TENDO[(setsuOf(y, m, d).idx + 2) % 12];
+// 年の天恵(その年の十二支で同じ表を引く。例:2026年 午年→北西)
+const yearTendoOf = (y, m, d) => TENDO[((yearStarOf(y, m, d).baseYear - 4) % 12 + 12) % 12];
 // 日の天道(その日の十二支で同じ表を引く)
 const dayTendoOf = (y, m, d) => TENDO[kanshiIdx(y, m, d) % 12];
 // 年盤(歳破=その年の十二支の反対)・月盤(月破=その節月の十二支の反対)
@@ -496,7 +498,7 @@ const kyuseiFor = (birth, date) => {
 // ================= 描画部品 =================
 // 円のまわりに出す短い名札
 const TAG_SHORT = { 五黄殺: "五黄殺", 暗剣殺: "暗剣殺", 本命殺: "本命殺", 本命的殺: "本命的", 月命殺: "月命殺", 月命的殺: "月命的", 定位対冲: "対冲" };
-const compassSVG = (dirs, centerStar, centerLabel, badge, tendo) => {
+const compassSVG = (dirs, centerStar, centerLabel, badge, tendo, tendoName = "天道") => {
   const S = 380, c = S / 2, R = 104, r = 29;
   let s = `<svg class="compass" viewBox="0 0 ${S} ${S}" role="img" aria-label="${esc(centerLabel)} 中宮${STAR_NAMES[centerStar]}">`;
   s += `<circle class="ring-o" cx="${c}" cy="${c}" r="${R + r + 6}"/><circle class="ring-i" cx="${c}" cy="${c}" r="${R - r - 8}"/>`;
@@ -515,7 +517,7 @@ const compassSVG = (dirs, centerStar, centerLabel, badge, tendo) => {
     s += `<text class="dir" x="${x.toFixed(1)}" y="${(y + 2).toFixed(1)}" text-anchor="middle">${d}</text>`;
     s += `<text class="star" x="${x.toFixed(1)}" y="${(y + 17).toFixed(1)}" text-anchor="middle">${STAR_NAMES[info.star].slice(0, 2)}</text></g>`;
     // 名札(天道・破・五黄殺など)を円の外側に縦に並べる
-    const tags = [...(tendo === d ? [["天道", "tg-ten"]] : []), ...info.bad.map((b) => [TAG_SHORT[b] || b, /破$/.test(b) ? "tg-ha" : "tg-bad"])];
+    const tags = [...(tendo === d ? [[tendoName, "tg-ten"]] : []), ...info.bad.map((b) => [TAG_SHORT[b] || b, /破$/.test(b) ? "tg-ha" : "tg-bad"])];
     if (tags.length) {
       const ws = tags.map(([t]) => t.length * 12 + 10);
       const pill = (t, cls, cx, cy, w) => {
@@ -542,7 +544,7 @@ const compassSVG = (dirs, centerStar, centerLabel, badge, tendo) => {
   }
   return s + `</svg>`;
 };
-const legend = `<div class="legend"><span><i style="background:var(--saidai)"></i>最大吉方(★)</span><span><i style="background:var(--kichi)"></i>吉方位</span><span><i style="background:var(--kyo)"></i>凶方位</span></div><div class="legend" style="margin-top:-6px"><span><i style="background:#D2231E"></i>天道</span><span>黒字は凶(破・五黄殺など)</span></div>`;
+const legend = `<div class="legend"><span><i style="background:var(--saidai)"></i>最大吉方(★)</span><span><i style="background:var(--kichi)"></i>吉方位</span><span><i style="background:var(--kyo)"></i>凶方位</span></div><div class="legend" style="margin-top:-6px"><span><i style="background:#D2231E"></i>天道・天恵</span><span>黒字は凶(破・五黄殺など)</span></div>`;
 const dirPills = (list, dirs) => list.length
   ? `<div class="pills">${list.map((d) => `<span class="pill ${dirs[d].saidai ? "saidai" : ""}">${dirs[d].saidai ? "★" : ""}${d}</span>`).join("")}</div>`
   : `<span class="muted" style="font-size:14px">なし</span>`;
@@ -622,7 +624,8 @@ const renderHoi = () => {
   const badDirs = DIRS8.filter((d) => ban.dirs[d].bad.length);
   const se = setsuOf(ty, tm, td);
   const tendo = tendoOf(ty, tm, td), dTendo = dayTendoOf(ty, tm, td);
-  const banTendo = v === "m" ? tendo : v === "d" ? dTendo : null;
+  const yTendo = yearTendoOf(ty, tm, td);
+  const banTendo = v === "m" ? tendo : v === "d" ? dTendo : yTendo, tName = v === "y" ? "天恵" : "天道";
   const seg = (key, top, sub) => `<button data-view="${key}" aria-pressed="${v === key}"><b>${top}</b><small>${sub}</small></button>`;
   const period = v === "y" ? `${ysp.Y}年の年盤:${ysp.text}` : v === "m" ? `${msp.name}の月盤:${msp.text}` : `${fmtYMD(state.date)}の日盤`;
   return `
@@ -632,9 +635,9 @@ const renderHoi = () => {
       ${seg("d", "日", fmtMD(state.date).replace(/\(.\)/, ""))}
     </div>
     <div class="card accent">
-      ${compassSVG(ban.dirs, ban.center, `${dl}の${V.what}`, badge, banTendo)}
+      ${compassSVG(ban.dirs, ban.center, `${dl}の${V.what}`, badge, banTendo, tName)}
       ${legend}
-      ${banTendo ? `<p class="tendoline"><span class="tdot">天道</span>${dl}の天道は<b>${banTendo}</b>${kichiDirs.includes(banTendo) ? "。あなたの吉方位と重なる、とても良い方位です" : ""}</p>` : `<p class="tendoline"><span class="tdot">天道</span>天道は月と日にめぐります(${isToday ? "今月" : "この月"}は<b>${tendo}</b>)</p>`}
+      <p class="tendoline"><span class="tdot">${tName}</span>${dl}の${tName}は<b>${banTendo}</b>${kichiDirs.includes(banTendo) ? "。あなたの吉方位と重なる、とても良い方位です" : ban.dirs[banTendo].bad.length ? `(${ban.dirs[banTendo].bad.join("・")}と重なるので、使うときは注意)` : ""}</p>
       <p class="note" style="text-align:center;margin-top:-4px">${period}</p>
       <div style="display:flex;flex-direction:column;gap:6px">
         <div class="label">${dl}の吉方位</div>
