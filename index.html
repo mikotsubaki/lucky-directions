@@ -79,7 +79,7 @@ h1, h2, .mincho { font-family: var(--f-display); text-wrap: balance; }
 .datebar .today { padding: 0 14px; color: var(--shu); border-color: var(--shu); font-weight: 700; font-size: 15px; }
 
 /* tabs */
-.tabs { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--washi-deep); border: 1.5px solid var(--kin); border-radius: 12px; padding: 5px; gap: 5px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; box-shadow: 0 2px 8px rgba(43,38,34,0.06); }
+.tabs { display: grid; grid-template-columns: repeat(2, 1fr); background: var(--washi-deep); border: 1.5px solid var(--kin); border-radius: 12px; padding: 5px; gap: 5px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; box-shadow: 0 2px 8px rgba(43,38,34,0.06); }
 .tabs button { border: 1px solid var(--grid); background: var(--paper); padding: 10px 0; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: 700; color: var(--sumi); box-shadow: 0 1px 2px rgba(43,38,34,0.08); }
 .tabs button:hover { border-color: var(--kin); }
 .tabs button[aria-selected="true"] { background: var(--shu); border-color: var(--shu); color: var(--on-mark); box-shadow: none; }
@@ -125,7 +125,7 @@ p { margin: 0; }
 .tendoline { text-align: center; font-size: 14px; color: var(--sumi-soft); margin: -4px 0 0; }
 .tendoline b { color: #D2231E; font-size: 16px; margin: 0 2px; }
 .tendoline .tdot { display: inline-block; background: #D2231E; color: #fff; font-size: 11.5px; font-weight: 700; border-radius: 8px; padding: 1px 7px; margin-right: 6px; vertical-align: 1px; }
-.viewseg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.viewseg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .viewseg button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 2px; border-radius: 10px; border: 1.5px solid var(--grid); background: var(--paper); color: var(--sumi); cursor: pointer; box-shadow: 0 1px 2px rgba(43,38,34,0.08); }
 .viewseg button b { font-family: var(--f-display); font-size: 20px; line-height: 1.1; }
 .viewseg button small { font-size: 12px; color: var(--sumi-soft); }
@@ -205,7 +205,6 @@ p { margin: 0; }
 
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="hoi" aria-selected="true">吉方位</button>
-    <button role="tab" data-tab="toki" aria-selected="false">時間帯</button>
     <button role="tab" data-tab="koyomi" aria-selected="false">暦</button>
   </nav>
 
@@ -476,9 +475,9 @@ const SAMPLE_BIRTH = "1990-05-15";
 const state = {
   birth: store.get("birth"),
   date: todayStr(),
-  tab: ["hoi", "toki", "koyomi"].includes(location.hash.slice(1)) ? location.hash.slice(1) : (store.get("tab") || "hoi"),
+  tab: (() => { const t = location.hash.slice(1) || store.get("tab") || "hoi"; return t === "koyomi" ? "koyomi" : "hoi"; })(),
   editing: false,
-  view: ["y", "m", "d"].includes(store.get("view")) ? store.get("view") : "d",
+  view: (location.hash.slice(1) || store.get("tab")) === "toki" ? "h" : ["y", "m", "d", "h"].includes(store.get("view")) ? store.get("view") : "d",
   hour: null,
   cal: null,
   calSel: null,
@@ -610,7 +609,21 @@ const VIEW_DEF = {
   d: { k: "日", what: "日盤", use: "日帰りのお出かけ・神社参り・買い物などに", ha: "日破" },
 };
 
+// 年・月・日・時の切り替えボタン
+const viewSegHtml = () => {
+  const [ty, tm, td] = parse(state.date), v = state.view;
+  const ysp = yearSpan(ty, tm, td), msp = monthSpan(ty, tm, td);
+  const seg = (key, top, sub) => `<button data-view="${key}" aria-pressed="${v === key}"><b>${top}</b><small>${sub}</small></button>`;
+  return `<div class="viewseg" role="group" aria-label="年・月・日・時の切り替え">
+      ${seg("y", "年", `${ysp.Y}年`)}
+      ${seg("m", "月", msp.name + "〜")}
+      ${seg("d", "日", fmtMD(state.date).replace(/\(.\)/, ""))}
+      ${seg("h", "時", "2時間ごと")}
+    </div>`;
+};
+
 const renderHoi = () => {
+  if (state.view === "h") return viewSegHtml() + renderToki();
   const k = kyuseiFor(birthOf(), state.date);
   const isToday = state.date === todayStr();
   const [ty, tm, td] = parse(state.date);
@@ -626,14 +639,9 @@ const renderHoi = () => {
   const tendo = tendoOf(ty, tm, td), dTendo = dayTendoOf(ty, tm, td);
   const yTendo = yearTendoOf(ty, tm, td);
   const banTendo = v === "m" ? tendo : v === "d" ? dTendo : yTendo, tName = v === "y" ? "天恵" : "天道";
-  const seg = (key, top, sub) => `<button data-view="${key}" aria-pressed="${v === key}"><b>${top}</b><small>${sub}</small></button>`;
   const period = v === "y" ? `${ysp.Y}年の年盤:${ysp.text}` : v === "m" ? `${msp.name}の月盤:${msp.text}` : `${fmtYMD(state.date)}の日盤`;
   return `
-    <div class="viewseg" role="group" aria-label="年・月・日の切り替え">
-      ${seg("y", "年", `${ysp.Y}年`)}
-      ${seg("m", "月", msp.name + "〜")}
-      ${seg("d", "日", fmtMD(state.date).replace(/\(.\)/, ""))}
-    </div>
+    ${viewSegHtml()}
     <div class="card accent">
       ${compassSVG(ban.dirs, ban.center, `${dl}の${V.what}`, badge, banTendo, tName)}
       ${legend}
@@ -753,7 +761,7 @@ const render = () => {
   } catch (e) { console.error(e); html = `<div class="card"><p>この日付は計算できませんでした。別の日付を選んでください。</p></div>`; }
   main.innerHTML = `<section class="panel" role="tabpanel">${html}</section>`;
   if (state.tab === "hoi") main.querySelectorAll(".viewseg button").forEach((b) => b.onclick = () => { state.view = b.dataset.view; store.set("view", state.view); render(); });
-  if (state.tab === "toki") main.querySelectorAll(".hour").forEach((b) => b.onclick = () => { state.hour = +b.dataset.h; render(); });
+  if (state.tab === "hoi" && state.view === "h") main.querySelectorAll(".hour").forEach((b) => b.onclick = () => { state.hour = +b.dataset.h; render(); });
   if (state.tab === "koyomi") {
     main.querySelectorAll(".cal .d").forEach((b) => b.onclick = () => { state.calSel = b.dataset.d; render(); });
     $("calPrev").onclick = () => { let { y, m } = state.cal; m--; if (m < 1) { m = 12; y--; } state.cal = { y, m }; render(); };
