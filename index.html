@@ -95,11 +95,9 @@ p { margin: 0; }
 
 /* compass */
 .compass { width: min(380px, 100%); margin: 0 auto; display: block; }
-.compass .tg { fill: var(--paper); stroke: var(--kyo); stroke-width: 1; }
-.compass .tg.tg-ha { fill: var(--shu-wash); stroke: var(--shu); }
-.compass .tg.tg-ten { fill: var(--kin); stroke: var(--kin); }
-.compass .tgt { font-size: 11.5px; font-weight: 700; fill: var(--sumi-soft); }
-.compass .tgt.tg-ha { fill: var(--shu); }
+.compass .tg { fill: none; stroke: none; }
+.compass .tg.tg-ten { fill: #D2231E; stroke: #D2231E; }
+.compass .tgt { font-size: 12.5px; font-weight: 700; fill: #1A1714; }
 .compass .tgt.tg-ten { fill: #fff; }
 .compass .ring-o { fill: none; stroke: var(--kin); stroke-width: 2; }
 .compass .ring-i { fill: none; stroke: var(--washi-deep); stroke-width: 1; }
@@ -125,8 +123,8 @@ p { margin: 0; }
 .pill.saidai { background: var(--saidai); }
 .chip { border-radius: 999px; padding: 3px 11px; font-size: 13px; background: #EFEAE0; color: var(--c-fujoju); }
 .tendoline { text-align: center; font-size: 14px; color: var(--sumi-soft); margin: -4px 0 0; }
-.tendoline b { color: var(--kin); font-size: 16px; margin: 0 2px; }
-.tendoline .tdot { display: inline-block; background: var(--kin); color: #fff; font-size: 11.5px; font-weight: 700; border-radius: 8px; padding: 1px 7px; margin-right: 6px; vertical-align: 1px; }
+.tendoline b { color: #D2231E; font-size: 16px; margin: 0 2px; }
+.tendoline .tdot { display: inline-block; background: #D2231E; color: #fff; font-size: 11.5px; font-weight: 700; border-radius: 8px; padding: 1px 7px; margin-right: 6px; vertical-align: 1px; }
 .viewseg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .viewseg button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 2px; border-radius: 10px; border: 1.5px solid var(--grid); background: var(--paper); color: var(--sumi); cursor: pointer; box-shadow: 0 1px 2px rgba(43,38,34,0.08); }
 .viewseg button b { font-family: var(--f-display); font-size: 20px; line-height: 1.1; }
@@ -334,6 +332,8 @@ const judgeDayBan = (y, m, d, hon, get) => judgeBan(dayStarOf(y, m, d), BRANCH_D
 // 月の天道(節月の十二支ごと。0=子)。月盤にめぐる吉神で、誰にとっても吉とされる
 const TENDO = ["南東","西","南","南西","北","西","北西","東","北","北東","南","東"];
 const tendoOf = (y, m, d) => TENDO[(setsuOf(y, m, d).idx + 2) % 12];
+// 日の天道(その日の十二支で同じ表を引く)
+const dayTendoOf = (y, m, d) => TENDO[kanshiIdx(y, m, d) % 12];
 // 年盤(歳破=その年の十二支の反対)・月盤(月破=その節月の十二支の反対)
 const judgeYearBan = (y, m, d, hon, get) => { const ys = yearStarOf(y, m, d); return judgeBan(ys.star, BRANCH_DIR[(((ys.baseYear - 4) % 12 + 12) % 12 + 6) % 12], "歳破", hon, get); };
 const judgeMonthBan = (y, m, d, hon, get) => { const se = setsuOf(y, m, d); return judgeBan(monthStarOf(y, m, d).star, BRANCH_DIR[((se.idx + 2) % 12 + 6) % 12], "月破", hon, get); };
@@ -542,7 +542,7 @@ const compassSVG = (dirs, centerStar, centerLabel, badge, tendo) => {
   }
   return s + `</svg>`;
 };
-const legend = `<div class="legend"><span><i style="background:var(--saidai)"></i>最大吉方(★)</span><span><i style="background:var(--kichi)"></i>吉方位</span><span><i style="background:var(--kyo)"></i>凶方位</span></div><div class="legend" style="margin-top:-6px"><span><i style="background:var(--kin)"></i>天道</span><span><i style="background:var(--shu-wash);box-shadow:inset 0 0 0 1px var(--shu)"></i>破(歳破・月破・日破)</span><span><i style="background:var(--paper);box-shadow:inset 0 0 0 1px var(--kyo)"></i>そのほかの凶</span></div>`;
+const legend = `<div class="legend"><span><i style="background:var(--saidai)"></i>最大吉方(★)</span><span><i style="background:var(--kichi)"></i>吉方位</span><span><i style="background:var(--kyo)"></i>凶方位</span></div><div class="legend" style="margin-top:-6px"><span><i style="background:#D2231E"></i>天道</span><span>黒字は凶(破・五黄殺など)</span></div>`;
 const dirPills = (list, dirs) => list.length
   ? `<div class="pills">${list.map((d) => `<span class="pill ${dirs[d].saidai ? "saidai" : ""}">${dirs[d].saidai ? "★" : ""}${d}</span>`).join("")}</div>`
   : `<span class="muted" style="font-size:14px">なし</span>`;
@@ -621,7 +621,8 @@ const renderHoi = () => {
   const kichiDirs = DIRS8.filter((d) => ban.dirs[d].good);
   const badDirs = DIRS8.filter((d) => ban.dirs[d].bad.length);
   const se = setsuOf(ty, tm, td);
-  const tendo = tendoOf(ty, tm, td);
+  const tendo = tendoOf(ty, tm, td), dTendo = dayTendoOf(ty, tm, td);
+  const banTendo = v === "m" ? tendo : v === "d" ? dTendo : null;
   const seg = (key, top, sub) => `<button data-view="${key}" aria-pressed="${v === key}"><b>${top}</b><small>${sub}</small></button>`;
   const period = v === "y" ? `${ysp.Y}年の年盤:${ysp.text}` : v === "m" ? `${msp.name}の月盤:${msp.text}` : `${fmtYMD(state.date)}の日盤`;
   return `
@@ -631,9 +632,9 @@ const renderHoi = () => {
       ${seg("d", "日", fmtMD(state.date).replace(/\(.\)/, ""))}
     </div>
     <div class="card accent">
-      ${compassSVG(ban.dirs, ban.center, `${dl}の${V.what}`, badge, v === "m" ? tendo : null)}
+      ${compassSVG(ban.dirs, ban.center, `${dl}の${V.what}`, badge, banTendo)}
       ${legend}
-      <p class="tendoline"><span class="tdot">天道</span>${isToday ? "今月" : "この月"}の天道は<b>${tendo}</b>${v === "m" ? "" : "(月盤にめぐる吉神です。「月」で確認できます)"}${kichiDirs.includes(tendo) ? "。あなたの吉方位と重なる、とても良い方位です" : ""}</p>
+      ${banTendo ? `<p class="tendoline"><span class="tdot">天道</span>${dl}の天道は<b>${banTendo}</b>${kichiDirs.includes(banTendo) ? "。あなたの吉方位と重なる、とても良い方位です" : ""}</p>` : `<p class="tendoline"><span class="tdot">天道</span>天道は月と日にめぐります(${isToday ? "今月" : "この月"}は<b>${tendo}</b>)</p>`}
       <p class="note" style="text-align:center;margin-top:-4px">${period}</p>
       <div style="display:flex;flex-direction:column;gap:6px">
         <div class="label">${dl}の吉方位</div>
